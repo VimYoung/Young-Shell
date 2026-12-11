@@ -4,7 +4,7 @@ use slint::{Color, ToSharedString, VecModel};
 use spell_framework::{
     cast_spell,
     layer_properties::{LayerAnchor, LayerType, WindowConf},
-    vault::{NOTIFICATION_EVENT, NotificationManager, Timeout},
+    vault::{NOTIFICATION_EVENT, NotiError, NotifyEvent, Observer, Timeout},
 };
 slint::include_modules!();
 spell_framework::generate_widgets![YoungNC];
@@ -60,33 +60,34 @@ fn main() -> Result<(), Box<dyn Error>> {
     cast_spell!(notification: notinc)
 }
 
-impl NotificationManager for YoungNC {
-    fn new_notification(
-        &self,
-        notification: spell_framework::vault::Notification,
-    ) -> Result<(), spell_framework::vault::NotiError> {
-        println!("New Notification called: {:#?}", notification);
-        let actions: Vec<NotiAction> = notification
-            .actions
-            .chunks_exact(2)
-            .map(|val| NotiAction {
-                action: val[0].to_shared_string(), //SharedString::from(val[0]),
-                display: val[1].to_shared_string(),
-            })
-            .collect();
-        self.invoke_add_notif(
-            notification.id as i32,
-            notification.appname.to_shared_string(),
-            notification.summary.to_shared_string(),
-            notification.body.to_shared_string(),
-            give_timeout(notification.timeout),
-            Color::from_rgb_u8(63, 185, 80),
-            Rc::new(VecModel::from(actions)).into(),
-        );
-        Ok(())
-    }
+impl Observer<NotifyEvent> for YoungNC {
+    type ResultOutput = ();
+    type ErrorOutput = NotiError;
 
-    fn close_notification(&self, _id: u32) -> Result<(), spell_framework::vault::NotiError> {
+    fn process_message(&self, event: NotifyEvent) -> Result<Self::ResultOutput, Self::ErrorOutput> {
+        match event {
+            NotifyEvent::Noti(notification) => {
+                println!("New Notification called: {:#?}", notification);
+                let actions: Vec<NotiAction> = notification
+                    .actions
+                    .chunks_exact(2)
+                    .map(|val| NotiAction {
+                        action: val[0].to_shared_string(), //SharedString::from(val[0]),
+                        display: val[1].to_shared_string(),
+                    })
+                    .collect();
+                self.invoke_add_notif(
+                    notification.id as i32,
+                    notification.appname.to_shared_string(),
+                    notification.summary.to_shared_string(),
+                    notification.body.to_shared_string(),
+                    give_timeout(notification.timeout),
+                    Color::from_rgb_u8(63, 185, 80),
+                    Rc::new(VecModel::from(actions)).into(),
+                );
+            }
+            NotifyEvent::NotificationClosed(_id) => {}
+        }
         Ok(())
     }
 }

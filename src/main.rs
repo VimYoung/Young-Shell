@@ -13,9 +13,11 @@ mod process_handler;
 mod workspace;
 use bar::configure_bar;
 use menu::configure_menu;
+use slint::ComponentHandle;
 use spell_framework::{
-    IpcController, cast_spell,
+    Registry, cast_spell,
     layer_properties::{Dimension, LayerAnchor, LayerType, WindowConf},
+    vault::{IpcEvent, Observer},
 };
 use workspace::configure_workpaces;
 
@@ -129,31 +131,44 @@ fn main() -> Result<(), Box<dyn Error>> {
     });
     configure_workpaces(&mut workspace);
     menu_tx.toggle();
-    cast_spell!(windows: [menu, (bar,ipc), workspace, dock])
+    let mut registry = Registry::default();
+    registry.add_ipc_listener(
+        "top-bar".to_string(),
+        Box::new(bar.ui.clone_strong())
+            as Box<dyn Observer<IpcEvent, ResultOutput = String, ErrorOutput = Box<dyn Error>>>,
+    );
+
+    cast_spell!(
+        windows: [menu, bar, workspace, dock],
+        registry: registry
+    )
 }
 
-impl IpcController for TopBar {
-    fn change_val(&self, _key: &str, _val: &str) {}
+impl Observer<IpcEvent> for TopBar {
+    type ResultOutput = String;
+    type ErrorOutput = Box<dyn Error>;
 
-    fn get_type(&self, _key: &str) -> String {
-        String::from("")
-    }
-
-    fn custom_command(&self, command: &str) {
-        match command {
-            "toggle_search" => {
-                let val = !self.get_search_active();
-                self.set_search_active(val);
-            }
-            "toggle_clip" => {
-                self.set_selected(SelectedSection::Clipboard);
-                self.set_search_active(true);
-            }
-            "toggle_wifi" => {
-                self.set_selected(SelectedSection::Wifi);
-                self.set_search_active(true);
-            }
-            _ => {}
+    fn process_message(&self, event: IpcEvent) -> Result<Self::ResultOutput, Self::ErrorOutput> {
+        match event {
+            IpcEvent::GetType { key: _ } => {}
+            IpcEvent::ChangeVal { key: _, val: _ } => {}
+            IpcEvent::CustomCommand { command } => match command.as_str() {
+                "toggle_search" => {
+                    let val = !self.get_search_active();
+                    self.set_search_active(val);
+                }
+                "toggle_clip" => {
+                    self.set_selected(SelectedSection::Clipboard);
+                    self.set_search_active(true);
+                }
+                "toggle_wifi" => {
+                    self.set_selected(SelectedSection::Wifi);
+                    self.set_search_active(true);
+                }
+                _ => {}
+            },
         }
+
+        Ok(String::from(""))
     }
 }
