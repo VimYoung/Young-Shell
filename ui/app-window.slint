@@ -634,12 +634,25 @@ export component TopBar inherits Window {
             wall-open = false;
         }
     }
+    focus-timer := Timer {
+        interval: UAppTheme.animation-duration;
+        running: false;
+        triggered => {
+            self.running = false;
+            if root.search-active {
+                search-bar.grab-focus();
+            }
+        }
+    }
+
     changed search-active => {
         // Changes the input region in wayland add backs the keyboard compatibility
         search-toggle(search-active);
         if root.search-active {
             search-bar.grab-focus();
+            focus-timer.running = true;
         } else {
+            focus-timer.running = false;
             root.selected = SelectedSection.Application;
             search-bar.text = "";
             search-bar.remove-focus();
@@ -824,6 +837,11 @@ export component TopBar inherits Window {
                 search-section := Rectangle {
                     y: search-active ? 0px : -30px;
                     background: UAppTheme.bg-container;
+                    changed y => {
+                        if root.search-active && self.y == 0px {
+                            search-bar.grab-focus();
+                        }
+                    }
                     HorizontalLayout {
                         spacing: UAppTheme.spacing-medium;
                         alignment: LayoutAlignment.center;

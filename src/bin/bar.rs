@@ -1,32 +1,64 @@
 use chrono::Local;
 use slint::{ComponentHandle, Image, SharedString};
-use spell_framework::IpcController;
-use spell_framework::vault::AppSelector;
+use spell_framework::vault::{AppSelector, Observer};
+use spell_framework::{IpcController, Registry};
 use spell_framework::{
     cast_spell,
-    layer_properties::{BoardType, LayerAnchor, LayerType, WindowConf},
+    layer_properties::{BoardType, Dimension, LayerAnchor, LayerType, WindowConf},
+    vault::IpcEvent,
 };
-use std::{env, error::Error, path::Path, process::Command, rc::Rc, thread};
+use std::{env, error::Error, path::Path, process::Command, rc::Rc};
 use sysinfo::{Components, CpuRefreshKind, RefreshKind, System};
 slint::include_modules!();
 spell_framework::generate_widgets![TopBar];
 
 fn main() -> Result<(), Box<dyn Error>> {
-    let window_conf = WindowConf::new(
-        1536,
-        610,
-        (Some(LayerAnchor::TOP), None),
-        (0, 0, 0, 0),
-        LayerType::Top,
-        BoardType::OnDemand,
-        Some(30),
-    );
+    let window_conf = WindowConf::builder()
+        .width(Dimension::Full)
+        .height(610)
+        .anchor_1(LayerAnchor::TOP)
+        .layer_type(LayerType::Top)
+        .board_interactivity(BoardType::OnDemand)
+        .monitor("eDP-1".to_string())
+        .build()
+        .unwrap();
 
+    let mut registry = Registry::default();
     let mut bar = TopBarSpell::invoke_spell("top-bar", window_conf);
+
+    registry.add_ipc_listener(
+        "top-bar".to_string(),
+        Box::new(bar.ui.clone_strong())
+            as Box<dyn Observer<IpcEvent, ResultOutput = String, ErrorOutput = Box<dyn Error>>>,
+    );
     bar.set_exclusive_zone(30);
     let bar_tx = bar.get_handler();
     configure_bar(&mut bar, bar_tx);
-    cast_spell!(windows: [(bar, ipc)])
+    cast_spell!(bar, registry: registry)
+}
+
+impl Observer<IpcEvent> for TopBar {
+    type ResultOutput = String;
+    type ErrorOutput = Box<dyn Error>;
+
+    fn process_message(&self, event: IpcEvent) -> Result<Self::ResultOutput, Self::ErrorOutput> {
+        match event {
+            IpcEvent::GetType { key } => {}
+            IpcEvent::ChangeVal { key, val } => {}
+            IpcEvent::CustomCommand { command } => match command.as_str() {
+                "toggle_search" => {
+                    if self.get_search_active() {
+                        self.set_search_active(false);
+                    } else {
+                        self.set_search_active(true);
+                    }
+                }
+                _ => {}
+            },
+        }
+
+        Ok(String::from(""))
+    }
 }
 
 impl IpcController for TopBar {
@@ -361,24 +393,24 @@ fn configure_bar(bar: &mut TopBarSpell, bar_tx: WinHandle) {
         }
     });
 
-    bar.on_refresh_battery({
-        let bar_handle = bar.as_weak();
-        move || {
-            let output = std::process::Command::new("sh")
-                .args(["-c", "acpi -b"])
-                .output()
-                .unwrap();
-            let text = String::from_utf8_lossy(&output.stdout);
-            if let Some((before, _)) = text.rsplit_once(':') {
-                let mut vals: Vec<&str> = before.split(", ").collect();
-                vals.remove(0);
-                let output_string = vals.join(" ");
-                bar_handle
-                    .unwrap()
-                    .set_battery_val(SharedString::from(output_string));
-            }
-        }
-    });
+    // bar.on_refresh_battery({
+    //     let bar_handle = bar.as_weak();
+    //     move || {
+    //         let output = std::process::Command::new("sh")
+    //             .args(["-c", "acpi -b"])
+    //             .output()
+    //             .unwrap();
+    //         let text = String::from_utf8_lossy(&output.stdout);
+    //         if let Some((before, _)) = text.rsplit_once(':') {
+    //             let mut vals: Vec<&str> = before.split(", ").collect();
+    //             vals.remove(0);
+    //             let output_string = vals.join(" ");
+    //             bar_handle
+    //                 .unwrap()
+    //                 .set_battery_val(SharedString::from(output_string));
+    //         }
+    //     }
+    // });
     let mut components = Components::new_with_refreshed_list();
 
     bar.global::<MainState>().on_get_temp({
