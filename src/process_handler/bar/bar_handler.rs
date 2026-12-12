@@ -16,10 +16,6 @@ impl BarHandler {
         }
     }
 
-    pub fn get_bar_instance_weak(&self) -> Weak<TopBar> {
-        self.bar_weak.clone()
-    }
-
     pub fn process_message(&self, msg: BarMessage) {
         match msg {
             BarMessage::UpdateBattery => {

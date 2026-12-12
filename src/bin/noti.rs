@@ -1,10 +1,13 @@
-use std::{env, error::Error, rc::Rc, thread};
+use std::{error::Error, rc::Rc};
 
 use slint::{Color, ToSharedString, VecModel};
 use spell_framework::{
-    cast_spell,
+    Action, cast_spell,
     layer_properties::{LayerAnchor, LayerType, WindowConf},
-    vault::{NOTIFICATION_EVENT, NotiError, NotifyEvent, Observer, Timeout},
+    vault::{
+        Observer,
+        notification::{CloseReason, NotiError, NotificationAction, NotifyEvent, Timeout},
+    },
 };
 slint::include_modules!();
 spell_framework::generate_widgets![YoungNC];
@@ -37,22 +40,26 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     });
 
-    notinc.on_noti_close(move |id| {
-        // FIXME: Very poor design
-        thread::spawn(move || {
-            let _ = NOTIFICATION_EVENT.get().unwrap().call_close(
-                id.try_into().unwrap(),
-                spell_framework::vault::CloseReason::Dismissed,
-            );
-        });
+    notinc.on_noti_close({
+        let handle = notinc.get_handler().clone();
+        move |id| {
+            handle.perform_action(Action::NotificationMessage(NotificationAction::CallClose {
+                id: id.try_into().unwrap(),
+                reason: CloseReason::Dismissed,
+            }));
+        }
     });
 
-    notinc.on_action_called(|action, id| {
-        // FIXME: Very poor design
-        let _ = NOTIFICATION_EVENT
-            .get()
-            .unwrap()
-            .action_invoked(id as u32, action.as_str());
+    notinc.on_action_called({
+        let handle = notinc.get_handler().clone();
+        move |action, id| {
+            handle.perform_action(Action::NotificationMessage(
+                NotificationAction::ActionInvoked {
+                    id: id as u32,
+                    action_key: action.to_string(),
+                },
+            ));
+        }
     });
 
     notinc.subtract_input_region(0, 0, 950, 830);

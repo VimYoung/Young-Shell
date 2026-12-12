@@ -4,20 +4,20 @@
 > WIP shell made using [Spell](https://github.com/VimYoung/Spell).
 
 <!-- ![](https://raw.githubusercontent.com/VimYoung/Young-Shell/main/assets/bar.mp4) -->
-https://github.com/user-attachments/assets/1645453a-a1c3-4aa6-9216-dde3bea4ed82
+
+<https://github.com/user-attachments/assets/1645453a-a1c3-4aa6-9216-dde3bea4ed82>
 
 ## Lock
-https://github.com/user-attachments/assets/771b3063-5ad3-44d7-8ab2-c2f9a15d73f3
 
-
+<https://github.com/user-attachments/assets/771b3063-5ad3-44d7-8ab2-c2f9a15d73f3>
 
 ## Features (TODO organise or remove this section.)
 
 - Top status bar
   - [ ] Weather
-  - [ ] Network status
-  - [ ] Time
-  - [ ] Wallpaper switcher
+  - [x] Network status
+  - [x] Time
+  - [x] Wallpaper switcher
 - Right music bar
   - [ ] Music controls (Uses MPRIS)
   - [ ] Lyrics (requires [sptlrx](https://github.com/raitonoberu/sptlrx) in mpris mode)
@@ -56,3 +56,9 @@ https://github.com/user-attachments/assets/771b3063-5ad3-44d7-8ab2-c2f9a15d73f3
 ## Usage
 
 To Write.
+
+## AI Declaration
+
+Even though this project is mostly for personal use currently, one can go ahead
+and try it. I use AI in this project every now and then when shifting to newer Spell
+API or doing minor UI tweaks here and there.

@@ -6,11 +6,10 @@ edition = "2024"
 [dependencies]
 anyhow = "1.0.99"
 battery = "0.7.8"
-calloop = { version = "0.14.4", features = ["executor"] }
+calloop = "0.14.4"
 chrono = "0.4.44"
 image = "0.25.9"
 imageproc = "0.26.0"
-nmrs = "3.5.2"
 slint = { version = "1.18.1", features = [
   "live-preview",
   "renderer-software",

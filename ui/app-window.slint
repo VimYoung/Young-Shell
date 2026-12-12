@@ -723,9 +723,6 @@ export component TopBar inherits Window {
             MainState.get-temp();
             MainState.get-bright();
             refresh-battery();
-            if root.selected == SelectedSection.Wifi {
-                refresh-network();
-            }
             if display-section.show-date {
                 MainState.get-date();
             }

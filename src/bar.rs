@@ -1,6 +1,6 @@
 use crate::{
-    AppLineData, MainState, Menu, MenuFocus, TopBarSpell,
-    portmanteau::{AsyncMessage, Portmanteau},
+    AppLineData, ConnectionStatus, MainState, Menu, MenuFocus, TopBar, TopBarSpell, WifiLineData,
+    portmanteau::Portmanteau,
 };
 use calloop::channel::Sender;
 use chrono::Local;
@@ -8,7 +8,8 @@ use image::{imageops::crop_imm, open};
 use imageproc::filter::gaussian_blur_f32;
 use slint::{ComponentHandle, Image, Model, SharedString, Weak};
 use spell_framework::{
-    vault::{AppSelector, fuzzy_search_best_n},
+    Action, AsyncAction,
+    vault::{AppSelector, fuzzy_search_best_n, wifi::WifiAction},
     wayland_adapter::WinHandle,
 };
 use std::{
@@ -97,56 +98,54 @@ pub fn configure_bar(
     });
 
     bar.on_refresh_network({
-        let sender_c = sender.clone();
+        let handler = bar_tx.clone();
         move || {
-            sender_c
-                .send(Portmanteau::Async(AsyncMessage::FetchNetworkInfo))
-                .expect("Failed to send message");
+            perform_wifi_action(&handler, WifiAction::FetchNetworkInfo);
         }
     });
 
     bar.on_connect_with({
-        let sender_c = sender.clone();
+        let handler = bar_tx.clone();
+        let bar_weak = bar.as_weak();
         move |ssid, pass| {
-            sender_c
-                .send(Portmanteau::Async(AsyncMessage::Connect { ssid, pass }))
-                .expect("Failed to send message");
+            if let Some(bar) = bar_weak.upgrade() {
+                set_network_connecting(&bar, &ssid);
+            }
+            perform_wifi_action(
+                &handler,
+                WifiAction::Connect {
+                    ssid: ssid.to_string(),
+                    pass: pass.to_string(),
+                },
+            );
         }
     });
 
     bar.on_disconnect_network({
-        let sender_c = sender.clone();
+        let handler = bar_tx.clone();
         move || {
-            sender_c
-                .send(Portmanteau::Async(AsyncMessage::Disconnect))
-                .expect("Failed to send message");
+            perform_wifi_action(&handler, WifiAction::Disconnect);
         }
     });
 
     bar.on_rescan_networks({
-        let sender_c = sender.clone();
+        let handler = bar_tx.clone();
         move || {
-            sender_c
-                .send(Portmanteau::Async(AsyncMessage::RescanNetwork))
-                .expect("Failed to send message");
+            perform_wifi_action(&handler, WifiAction::RescanNetwork);
         }
     });
 
     bar.on_wifi_toggle({
-        let sender_c = sender.clone();
+        let handler = bar_tx.clone();
         move |wifi_on| {
-            sender_c
-                .send(Portmanteau::Async(AsyncMessage::WifiToggle(wifi_on)))
-                .expect("Failed to send message");
+            perform_wifi_action(&handler, WifiAction::WifiToggle(wifi_on));
         }
     });
 
     bar.on_forget_network({
-        let sender_c = sender.clone();
+        let handler = bar_tx.clone();
         move |ssid| {
-            sender_c
-                .send(Portmanteau::Async(AsyncMessage::ForgetNetwork(ssid)))
-                .expect("Failed to send message");
+            perform_wifi_action(&handler, WifiAction::ForgetNetwork(ssid.to_string()));
         }
     });
 
@@ -503,6 +502,22 @@ pub fn configure_bar(
     // })
     //
     dock_apps
+}
+
+fn set_network_connecting(bar: &TopBar, ssid: &str) {
+    let model = bar.get_wifi_lines();
+    let mut wifi_lines: Vec<WifiLineData> = (0..model.row_count())
+        .filter_map(|index| model.row_data(index))
+        .collect();
+
+    if let Some(network) = wifi_lines.iter_mut().find(|network| network.name == ssid) {
+        network.connection_status = ConnectionStatus::Connecting;
+        bar.set_wifi_lines(Rc::new(slint::VecModel::from(wifi_lines)).into());
+    }
+}
+
+fn perform_wifi_action(handler: &WinHandle, action: WifiAction) {
+    handler.perform_action(Action::AsyncMessage(AsyncAction::NetworkAction(action)));
 }
 
 fn collect_images(dir: &Path, fallback: &Path) -> Vec<Image> {

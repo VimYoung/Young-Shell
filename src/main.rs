@@ -15,9 +15,13 @@ use bar::configure_bar;
 use menu::configure_menu;
 use slint::ComponentHandle;
 use spell_framework::{
-    Registry, cast_spell,
+    Action, AsyncAction, cast_spell,
     layer_properties::{Dimension, LayerAnchor, LayerType, WindowConf},
-    vault::{IpcEvent, Observer},
+    vault::{
+        Observer, Registry,
+        ipc::IpcEvent,
+        wifi::{ConnectionStatus as SpellConnectionStatus, WifiAction, WifiEvent},
+    },
 };
 use workspace::configure_workpaces;
 
@@ -137,6 +141,10 @@ fn main() -> Result<(), Box<dyn Error>> {
         Box::new(bar.ui.clone_strong())
             as Box<dyn Observer<IpcEvent, ResultOutput = String, ErrorOutput = Box<dyn Error>>>,
     );
+    registry.add_wifi_listener(Box::new(WifiObserver {
+        ui: bar.ui.clone_strong(),
+        handler: bar.get_handler(),
+    }));
 
     cast_spell!(
         windows: [menu, bar, workspace, dock],
@@ -170,5 +178,70 @@ impl Observer<IpcEvent> for TopBar {
         }
 
         Ok(String::from(""))
+    }
+}
+
+struct WifiObserver {
+    ui: TopBar,
+    handler: spell_framework::wayland_adapter::WinHandle,
+}
+
+impl Observer<WifiEvent> for WifiObserver {
+    type ResultOutput = ();
+    type ErrorOutput = Box<dyn Error>;
+
+    fn process_message(&self, event: WifiEvent) -> Result<Self::ResultOutput, Self::ErrorOutput> {
+        match event {
+            WifiEvent::Networks(networks, _) => {
+                let wifi_lines: Vec<WifiLineData> = networks
+                    .into_iter()
+                    .map(|network| WifiLineData {
+                        connection_status: match network.connection_status {
+                            SpellConnectionStatus::Connected => ConnectionStatus::Connected,
+                            SpellConnectionStatus::Known => ConnectionStatus::Known,
+                            SpellConnectionStatus::Unknown => ConnectionStatus::Unknown,
+                        },
+                        name: network.name.into(),
+                        pass_error: network.pass_error,
+                        strength: network.strength,
+                    })
+                    .collect();
+                let mut wifi_lines = wifi_lines;
+                wifi_lines.sort_by(|left, right| {
+                    let priority = |network: &WifiLineData| match &network.connection_status {
+                        ConnectionStatus::Connected | ConnectionStatus::Known => 0,
+                        ConnectionStatus::Connecting => 1,
+                        ConnectionStatus::Unknown => 2,
+                    };
+                    priority(left)
+                        .cmp(&priority(right))
+                        .then_with(|| left.name.as_str().cmp(right.name.as_str()))
+                });
+                let connected_network = wifi_lines
+                    .iter()
+                    .position(|network| {
+                        matches!(network.connection_status, ConnectionStatus::Connected)
+                    })
+                    .map(|index| index as i32)
+                    .unwrap_or(-1);
+                self.ui
+                    .set_wifi_lines(Rc::new(slint::VecModel::from(wifi_lines)).into());
+                self.ui.set_connected_network(connected_network);
+            }
+            WifiEvent::AccessPointsChanged
+            | WifiEvent::DeviceChanged { .. }
+            | WifiEvent::ActiveConnectionsChanged
+            | WifiEvent::WirelessEnabledChanged
+            | WifiEvent::SettingsChanged(_)
+            | WifiEvent::ConnectivityChanged
+            | WifiEvent::NetworkManagerRestarted
+            | WifiEvent::Unknown => {
+                self.handler
+                    .perform_action(Action::AsyncMessage(AsyncAction::NetworkAction(
+                        WifiAction::FetchNetworkInfo,
+                    )));
+            }
+        }
+        Ok(())
     }
 }

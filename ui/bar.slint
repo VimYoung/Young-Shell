@@ -276,8 +276,8 @@ component WifiComponent inherits VerticalLayout {
                         }
                     }
 
-                    if wifi.connection-status == ConnectionStatus.Known || wifi.connection-status == ConnectionStatus.Unknown: UButton {
-                        loading: ask-password;
+                    if wifi.connection-status == ConnectionStatus.Known || wifi.connection-status == ConnectionStatus.Unknown || wifi.connection-status == ConnectionStatus.Connecting: UButton {
+                        loading: ask-password || wifi.connection-status == ConnectionStatus.Connecting;
                         variant: filled;
                         width: 100px;
                         icon: @image-url("../assets/sleek/outlined/link.svg");
